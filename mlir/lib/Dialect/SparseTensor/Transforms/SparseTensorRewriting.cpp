@@ -899,9 +899,10 @@ public:
         dstTp->withoutDimToLvl(),
         !srcTp->isAllOrdered() || !srcTp->isIdentity() || !dstTp->isIdentity());
     SmallVector<Value> dynSizes;
-    Value buffer = AllocTensorOp::create(rewriter, loc, bufferTp, dynSizes,
-                                         Value(), nnz, Attribute())
-                       .getResult();
+    Value buffer =
+        AllocTensorOp::create(rewriter, loc, bufferTp, dynSizes, Value(), nnz,
+                              /*memory_space=*/nullptr, /*buffer_type=*/nullptr)
+            .getResult();
 
     // Convert src coordinates to dst coordinates by first collapsing it to 1D
     // and then expand it to the match the rank of the destination tensor.
@@ -1008,7 +1009,8 @@ public:
 
     Value buffer =
         AllocTensorOp::create(rewriter, loc, bufferTp, dstDynSizes, Value(),
-                              /*size_hint=*/nnz, Attribute())
+                              /*size_hint=*/nnz, /*memory_space=*/nullptr,
+                              /*buffer_type=*/nullptr)
             .getResult();
 
     // Implement the sparse2sparse reshape as follows:

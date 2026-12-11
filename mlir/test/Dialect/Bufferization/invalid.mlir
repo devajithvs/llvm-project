@@ -43,6 +43,23 @@ func.func @alloc_tensor_memory_space_in_attr_dict() {
 
 // -----
 
+func.func @alloc_tensor_conflicting_buffer_type() {
+  // expected-error @+1 {{cannot specify both 'buffer_type' and 'memory_space'}}
+  %0 = bufferization.alloc_tensor()
+      <{buffer_type = memref<4xf32>, memory_space = 1 : i64}> : tensor<4xf32>
+  return
+}
+
+// -----
+
+func.func @alloc_tensor_buffer_type_mismatch() {
+  // expected-error @+1 {{'buffer_type' must match the shape and element type of the ranked tensor result}}
+  %0 = bufferization.alloc_tensor() <{buffer_type = memref<5xf32>}> : tensor<4xf32>
+  return
+}
+
+// -----
+
 // expected-error @+1{{invalid value for 'bufferization.access'}}
 func.func private @invalid_buffer_access_type(tensor<*xf32> {bufferization.access = "foo"})
 

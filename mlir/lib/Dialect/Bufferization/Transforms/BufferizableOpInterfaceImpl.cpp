@@ -59,6 +59,9 @@ struct AllocTensorOpInterface
     auto allocTensorOp = cast<AllocTensorOp>(op);
     assert(value == allocTensorOp.getResult() && "invalid value");
 
+    if (auto bufferType = allocTensorOp.getBufferTypeAttr())
+      return cast<BufferLikeType>(bufferType.getValue());
+
     FailureOr<BufferLikeType> copyBufferType;
     if (allocTensorOp.getCopy()) {
       copyBufferType = bufferization::getBufferType(
@@ -81,10 +84,6 @@ struct AllocTensorOpInterface
     } else {
       return op->emitError("could not infer memory space");
     }
-
-    if (options.allocTensorTypeConverterFn)
-      return options.allocTensorTypeConverterFn(allocTensorOp.getType(),
-                                                memorySpace, options);
 
     // A copy has the shape of the memref it copies, so the sizes `bufferize`
     // reads from that memref are the copy's dynamic sizes.

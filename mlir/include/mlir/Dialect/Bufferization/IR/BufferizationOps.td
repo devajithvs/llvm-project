@@ -57,6 +57,11 @@ def Bufferization_AllocTensorOp : Bufferization_Op<"alloc_tensor",
     If neither `copy` nor `memory_space` is specified, the default memory space
     is used during bufferization.
 
+    The optional `buffer_type` attribute specifies the memref type to allocate,
+    including its layout and memory space. It requires a ranked tensor result
+    with the same shape and element type and cannot be combined with
+    `memory_space`.
+
     The optional `size_hint` operand specifies the number of non-zero elements
     for sparse tensors. The value of `size_hint` should be not less than 1 and
     not larger than the linear size of the corresponding dense tensor type. If
@@ -90,7 +95,8 @@ def Bufferization_AllocTensorOp : Bufferization_Op<"alloc_tensor",
   let arguments = (ins Variadic<Index>:$dynamic_sizes,
                        Optional<Bufferization_TensorLikeTypeInterface>:$copy,
                        Optional<Index>:$size_hint,
-                       OptionalAttr<AnyAttr>:$memory_space);
+                       OptionalAttr<AnyAttr>:$memory_space,
+                       OptionalAttr<TypeAttrOf<AnyMemRef>>:$buffer_type);
 
   let results = (outs Bufferization_TensorLikeTypeInterface:$result);
 

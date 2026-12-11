@@ -180,6 +180,15 @@ LogicalResult AllocTensorOp::verify() {
     return failure();
   if (getCopy() && getCopy().getType() != getType())
     return emitError("expected that `copy` and return type match");
+  if (auto bufferTypeAttr = getBufferTypeAttr()) {
+    if (getMemorySpaceAttr())
+      return emitOpError("cannot specify both 'buffer_type' and 'memory_space'");
+    auto bufferType = cast<MemRefType>(bufferTypeAttr.getValue());
+    if (!type || type.getShape() != bufferType.getShape() ||
+        type.getElementType() != bufferType.getElementType())
+      return emitOpError("'buffer_type' must match the shape and element type "
+                         "of the ranked tensor result");
+  }
   return success();
 }
 
@@ -214,7 +223,8 @@ void AllocTensorOp::build(OpBuilder &builder, OperationState &result,
 void AllocTensorOp::build(OpBuilder &builder, OperationState &result,
                           TensorLikeType type, ValueRange dynamicSizes,
                           Value copy, Value sizeHint, Attribute memorySpace) {
-  build(builder, result, Type(type), dynamicSizes, copy, sizeHint, memorySpace);
+  build(builder, result, Type(type), dynamicSizes, copy, sizeHint, memorySpace,
+        /*buffer_type=*/nullptr);
 }
 
 namespace {
@@ -234,10 +244,9 @@ struct ReplaceStaticShapeDims : OpRewritePattern<AllocTensorOp> {
 
   LogicalResult matchAndRewrite(AllocTensorOp op,
                                 PatternRewriter &rewriter) const override {
-    // Dynamic sizes, and so this fold, belong to a ranked tensor result; any
-    // other result carries none (verifier).
+    // Do not refine an explicitly specified buffer type.
     auto type = dyn_cast<RankedTensorType>(op.getType());
-    if (!type || op.getCopy())
+    if (!type || op.getCopy() || op.getBufferTypeAttr())
       return failure();
     SmallVector<int64_t> newShape = llvm::to_vector(type.getShape());
     SmallVector<Value> newDynamicSizes;
@@ -264,7 +273,7 @@ struct ReplaceStaticShapeDims : OpRewritePattern<AllocTensorOp> {
 
     auto newOp = AllocTensorOp::create(
         rewriter, op.getLoc(), newType, newDynamicSizes, /*copy=*/Value(),
-        op.getSizeHint(), op.getMemorySpaceAttr());
+        op.getSizeHint(), op.getMemorySpaceAttr(), /*buffer_type=*/nullptr);
     rewriter.replaceOpWithNewOp<tensor::CastOp>(op, type, newOp);
     return success();
   }
