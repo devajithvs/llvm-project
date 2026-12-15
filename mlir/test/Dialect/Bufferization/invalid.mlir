@@ -35,18 +35,18 @@ func.func @alloc_tensor_copy_and_dims(%t: tensor<?xf32>, %sz: index) {
 
 // -----
 
-func.func @alloc_tensor_memory_space_in_attr_dict() {
-  // expected-error@+1 {{inherent attribute 'memory_space' cannot be parsed from attr-dict when strict properties in assembly format is enabled}}
-  %0 = bufferization.alloc_tensor() {memory_space = "foo"} : tensor<4xf32>
+func.func @alloc_tensor_buffer_type_in_attr_dict() {
+  // expected-error@+1 {{inherent attribute 'buffer_type' cannot be parsed from attr-dict when strict properties in assembly format is enabled}}
+  %0 = bufferization.alloc_tensor() {buffer_type = memref<4xf32>} : tensor<4xf32>
   return
 }
 
 // -----
 
-func.func @alloc_tensor_conflicting_buffer_type() {
-  // expected-error @+1 {{cannot specify both 'buffer_type' and 'memory_space'}}
+func.func @alloc_tensor_symbolic_layout() {
+  // expected-error @+1 {{'buffer_type' layout must not require symbol operands}}
   %0 = bufferization.alloc_tensor()
-      <{buffer_type = memref<4xf32>, memory_space = 1 : i64}> : tensor<4xf32>
+      <{buffer_type = memref<4xf32, affine_map<(d0)[s0] -> (d0 + s0)>>}> : tensor<4xf32>
   return
 }
 

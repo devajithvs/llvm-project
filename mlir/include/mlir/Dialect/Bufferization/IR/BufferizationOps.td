@@ -52,15 +52,11 @@ def Bufferization_AllocTensorOp : Bufferization_Op<"alloc_tensor",
     conflicts that would have been introduced by the in-place bufferization of
     another op.
 
-    The optional `memory_space` attribute specifies the memory space when
-    bufferizing this op. The memory space is inferred from `copy` if specified.
-    If neither `copy` nor `memory_space` is specified, the default memory space
-    is used during bufferization.
-
     The optional `buffer_type` attribute specifies the memref type to allocate,
-    including its layout and memory space. It requires a ranked tensor result
-    with the same shape and element type and cannot be combined with
-    `memory_space`.
+    including its layout and memory space. For a ranked tensor result, the
+    shape and element type must match. The layout must not require symbol
+    operands. If `buffer_type` is omitted, the memory space is inferred from
+    `copy` if present, or from the bufferization options otherwise.
 
     The optional `size_hint` operand specifies the number of non-zero elements
     for sparse tensors. The value of `size_hint` should be not less than 1 and
@@ -95,7 +91,6 @@ def Bufferization_AllocTensorOp : Bufferization_Op<"alloc_tensor",
   let arguments = (ins Variadic<Index>:$dynamic_sizes,
                        Optional<Bufferization_TensorLikeTypeInterface>:$copy,
                        Optional<Index>:$size_hint,
-                       OptionalAttr<AnyAttr>:$memory_space,
                        OptionalAttr<TypeAttrOf<AnyMemRef>>:$buffer_type);
 
   let results = (outs Bufferization_TensorLikeTypeInterface:$result);
@@ -134,25 +129,11 @@ def Bufferization_AllocTensorOp : Bufferization_Op<"alloc_tensor",
   }];
 
   let builders = [
-    // Build an op without `copy` or `memory_space` or `size_hint`.
-    OpBuilder<(ins "RankedTensorType":$type, "ValueRange":$dynamicSizes)>,
-
-    // Build an op without `memory_space` or `size_hint`.
+    // Build an op without `size_hint` or `buffer_type`.
     OpBuilder<(ins "RankedTensorType":$type, "ValueRange":$dynamicSizes,
-                   "Value":$copy)>,
-
-    // Build an op without `size_hint`.
-    OpBuilder<(ins "TensorType":$type, "ValueRange":$dynamicSizes,
-                   "Value":$copy, "IntegerAttr":$memory_space)>,
-
-    // Build an op without `memory_space` or `size_hint`.
+                   CArg<"Value", "Value()">:$copy)>,
     OpBuilder<(ins "TensorLikeType":$type, "ValueRange":$dynamicSizes,
                    "Value":$copy)>,
-
-    // Build an op; the other builders call this one.
-    OpBuilder<(ins "TensorLikeType":$type, "ValueRange":$dynamicSizes,
-                   "Value":$copy, "Value":$size_hint,
-                   "Attribute":$memory_space)>,
   ];
 
   let hasCanonicalizer = 1;

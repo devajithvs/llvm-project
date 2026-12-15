@@ -59,39 +59,28 @@ struct AllocTensorOpInterface
     auto allocTensorOp = cast<AllocTensorOp>(op);
     assert(value == allocTensorOp.getResult() && "invalid value");
 
-    if (auto bufferType = allocTensorOp.getBufferTypeAttr())
-      return cast<BufferLikeType>(bufferType.getValue());
+    if (auto bufferType = allocTensorOp.getBufferType())
+      return cast<BufferLikeType>(*bufferType);
 
-    FailureOr<BufferLikeType> copyBufferType;
-    if (allocTensorOp.getCopy()) {
-      copyBufferType = bufferization::getBufferType(
-          allocTensorOp.getCopy(), options, state, invocationStack);
+    Attribute memorySpace;
+    if (Value copy = allocTensorOp.getCopy()) {
+      auto copyBufferType =
+          bufferization::getBufferType(copy, options, state, invocationStack);
       if (failed(copyBufferType))
         return failure();
-    }
-
-    // Compute memory space of this allocation.
-    Attribute memorySpace;
-    if (allocTensorOp.getMemorySpace().has_value()) {
-      memorySpace = *allocTensorOp.getMemorySpace();
-    } else if (allocTensorOp.getCopy()) {
-      // A buffer that is not a memref has no memory space to inherit.
-      if (auto copyMemRefType = dyn_cast<BaseMemRefType>(*copyBufferType))
-        memorySpace = copyMemRefType.getMemorySpace();
-    } else if (auto ms = options.defaultMemorySpaceFn(
-                   cast<TensorLikeType>(allocTensorOp.getType()))) {
+      // A copy takes its dynamic sizes from the source buffer.
+      if (auto memref = dyn_cast<MemRefType>(*copyBufferType))
+        return cast<BufferLikeType>(MemRefType::get(
+            memref.getShape(), memref.getElementType(),
+            MemRefLayoutAttrInterface{}, memref.getMemorySpace()));
+      if (auto memref = dyn_cast<UnrankedMemRefType>(*copyBufferType))
+        memorySpace = memref.getMemorySpace();
+    } else if (auto ms = options.defaultMemorySpaceFn(allocTensorOp.getType())) {
       memorySpace = *ms;
     } else {
       return op->emitError("could not infer memory space");
     }
 
-    // A copy has the shape of the memref it copies, so the sizes `bufferize`
-    // reads from that memref are the copy's dynamic sizes.
-    if (allocTensorOp.getCopy())
-      if (auto copyMemRefType = dyn_cast<MemRefType>(*copyBufferType))
-        return cast<BufferLikeType>(MemRefType::get(
-            copyMemRefType.getShape(), copyMemRefType.getElementType(),
-            MemRefLayoutAttrInterface{}, memorySpace));
     // Any other result's buffer type is the options' choice.
     if (auto tensorType = dyn_cast<RankedTensorType>(allocTensorOp.getType()))
       return cast<BufferLikeType>(

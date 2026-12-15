@@ -13,6 +13,7 @@
 #include "mlir/Dialect/Affine/IR/AffineOps.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
 #include "mlir/Dialect/Arith/Utils/Utils.h"
+#include "mlir/Dialect/Bufferization/IR/BufferizableOpInterface.h"
 #include "mlir/Dialect/Bufferization/IR/Bufferization.h"
 #include "mlir/Dialect/Bufferization/Transforms/OneShotAnalysis.h"
 #include "mlir/Dialect/CommonFolders.h"
@@ -465,9 +466,9 @@ transform::PromoteTensorOp::apply(transform::TransformRewriter &rewriter,
     }
     auto allocation = bufferization::AllocTensorOp::create(
         rewriter, tensor.getLoc(), type, dynamicDims);
-    // Set memory space if provided.
-    if (getMemorySpaceAttr())
-      allocation.setMemorySpaceAttr(getMemorySpaceAttr());
+    if (Attribute space = getMemorySpaceAttr())
+      allocation.setBufferTypeAttr(TypeAttr::get(
+          bufferization::getMemRefTypeWithStaticIdentityLayout(type, space)));
     Value allocated = allocation;
 
     // Only insert a materialization (typically bufferizes to a copy) when the

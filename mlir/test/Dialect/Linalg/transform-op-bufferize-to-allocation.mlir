@@ -2,6 +2,24 @@
 // RUN:   -transform-interpreter -canonicalize \
 // RUN:   -allow-unregistered-dialect -split-input-file %s | FileCheck %s
 
+// CHECK-LABEL: func @explicit_buffer_type(
+// CHECK: memref.alloc() : memref<4x8xf32, strided<[1, 4]>, 1>
+func.func @explicit_buffer_type() -> tensor<4x8xf32> {
+  %0 = bufferization.alloc_tensor()
+      <{buffer_type = memref<4x8xf32, strided<[1, 4]>, 1>}> : tensor<4x8xf32>
+  return %0 : tensor<4x8xf32>
+}
+
+module attributes {transform.with_named_sequence} {
+  transform.named_sequence @__transform_main(%root: !transform.any_op {transform.readonly}) {
+    %0 = transform.structured.match ops{["bufferization.alloc_tensor"]} in %root : (!transform.any_op) -> !transform.any_op
+    %buf, %new = transform.structured.bufferize_to_allocation %0 : !transform.any_op
+    transform.yield
+  }
+}
+
+// -----
+
 // CHECK:       #[[$map:.+]] = affine_map<()[s0, s1] -> (s0 + s1 + 5)>
 // CHECK:       #[[$map1:.+]] = affine_map<()[s0, s1] -> (s0 + s1 + 10)>
 // CHECK-LABEL: func @tensor_pad_constant(

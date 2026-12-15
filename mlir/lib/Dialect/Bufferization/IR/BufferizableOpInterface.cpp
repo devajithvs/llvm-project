@@ -213,21 +213,23 @@ FailureOr<Value> bufferization::allocateTensorForShapedValue(
   auto allocTensorOp = AllocTensorOp::create(b, loc, tensorType, dynamicSizes,
                                              copy ? tensor : Value());
 
-  // Add 'memory_space' attribute. Not needed if 'copy' operand is specified.
+  // Without a copy operand, record the source memory space explicitly. Do
+  // not reuse the source layout: it may describe a view, not an allocation.
   if (copy)
     return allocTensorOp.getResult();
-  auto copyBufferType = getBufferType(tensor, options, state);
-  if (failed(copyBufferType))
+  auto sourceType = getBufferType(tensor, options, state);
+  if (failed(sourceType))
     return failure();
-  // A buffer that is not a memref has no memory space to inherit.
-  std::optional<Attribute> memorySpace;
-  if (auto copyMemRefType = dyn_cast<BaseMemRefType>(*copyBufferType))
-    memorySpace = copyMemRefType.getMemorySpace();
-  if (!memorySpace)
-    memorySpace =
-        options.defaultMemorySpaceFn(cast<TensorLikeType>(tensorType));
-  if (memorySpace.has_value())
-    allocTensorOp.setMemorySpaceAttr(memorySpace.value());
+  auto memref = dyn_cast<BaseMemRefType>(*sourceType);
+  if (memref && memref.getMemorySpace()) {
+    Attribute space = memref.getMemorySpace();
+    if (rankedTensorType)
+      allocTensorOp.setBufferTypeAttr(TypeAttr::get(
+          getMemRefTypeWithStaticIdentityLayout(rankedTensorType, space)));
+    else if (auto bufferType = dyn_cast<MemRefType>(
+                 options.unknownTypeConverterFn(tensorType, space, options)))
+      allocTensorOp.setBufferType(bufferType);
+  }
   return allocTensorOp.getResult();
 }
 

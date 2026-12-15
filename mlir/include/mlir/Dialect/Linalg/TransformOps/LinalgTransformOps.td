@@ -313,8 +313,8 @@ def PromoteTensorOp : Op<Transform_Dialect, "structured.promote_tensor",
 
     The generated code for promoting tensor value %0 resembles the following:
 
-      %1 = bufferization.alloc_tensor(<dynamic dims of %0>)
-           { memory_space = memory_space }
+      %1 = bufferization.alloc_tensor(%d)
+           <{buffer_type = memref<?xf32, 1>}> : tensor<?xf32>
       // Note: the materialization is omitted if %0 is never read and is only
       // written into (i.e., it behaves as a result tensor).
       %2 = bufferization.materialize_in_destination %0 in %1
