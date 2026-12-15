@@ -180,15 +180,21 @@ LogicalResult AllocTensorOp::verify() {
     return failure();
   if (getCopy() && getCopy().getType() != getType())
     return emitError("expected that `copy` and return type match");
+  if (auto bufferType = getBufferType()) {
+    if (type && (type.getShape() != bufferType->getShape() ||
+                 type.getElementType() != bufferType->getElementType()))
+      return emitOpError("'buffer_type' must match the shape and element type "
+                         "of the ranked tensor result");
+    if (bufferType->getLayout().getAffineMap().getNumSymbols())
+      return emitOpError("'buffer_type' layout must not require symbol operands");
+  }
   return success();
 }
 
 void AllocTensorOp::build(OpBuilder &builder, OperationState &result,
                           RankedTensorType type, ValueRange dynamicSizes) {
   build(builder, result, llvm::cast<TensorLikeType>(type), dynamicSizes,
-        /*copy=*/Value(),
-        /*size_hint=*/Value(),
-        /*memory_space=*/IntegerAttr());
+        /*copy=*/Value(), /*size_hint=*/Value(), /*buffer_type=*/nullptr);
 }
 
 void AllocTensorOp::build(OpBuilder &builder, OperationState &result,
@@ -199,22 +205,22 @@ void AllocTensorOp::build(OpBuilder &builder, OperationState &result,
 
 void AllocTensorOp::build(OpBuilder &builder, OperationState &result,
                           TensorType type, ValueRange dynamicSizes, Value copy,
-                          IntegerAttr memorySpace) {
+                          TypeAttr bufferType) {
   build(builder, result, llvm::cast<TensorLikeType>(type), dynamicSizes, copy,
-        /*size_hint=*/Value(), memorySpace);
+        /*size_hint=*/Value(), bufferType);
 }
 
 void AllocTensorOp::build(OpBuilder &builder, OperationState &result,
                           TensorLikeType type, ValueRange dynamicSizes,
                           Value copy) {
   build(builder, result, type, dynamicSizes, copy, /*size_hint=*/Value(),
-        /*memory_space=*/Attribute());
+        /*buffer_type=*/nullptr);
 }
 
 void AllocTensorOp::build(OpBuilder &builder, OperationState &result,
                           TensorLikeType type, ValueRange dynamicSizes,
-                          Value copy, Value sizeHint, Attribute memorySpace) {
-  build(builder, result, Type(type), dynamicSizes, copy, sizeHint, memorySpace);
+                          Value copy, Value sizeHint, TypeAttr bufferType) {
+  build(builder, result, Type(type), dynamicSizes, copy, sizeHint, bufferType);
 }
 
 namespace {
@@ -262,9 +268,12 @@ struct ReplaceStaticShapeDims : OpRewritePattern<AllocTensorOp> {
     if (newType == type)
       return failure();
 
+    TypeAttr bufferType;
+    if (auto memref = op.getBufferType())
+      bufferType = TypeAttr::get(memref->clone(newShape));
     auto newOp = AllocTensorOp::create(
         rewriter, op.getLoc(), newType, newDynamicSizes, /*copy=*/Value(),
-        op.getSizeHint(), op.getMemorySpaceAttr());
+        op.getSizeHint(), bufferType);
     rewriter.replaceOpWithNewOp<tensor::CastOp>(op, type, newOp);
     return success();
   }

@@ -213,7 +213,8 @@ FailureOr<Value> bufferization::allocateTensorForShapedValue(
   auto allocTensorOp = AllocTensorOp::create(b, loc, tensorType, dynamicSizes,
                                              copy ? tensor : Value());
 
-  // Add 'memory_space' attribute. Not needed if 'copy' operand is specified.
+  // Without a copy operand, carry over the memory space, not the layout of
+  // the source buffer, which may be a view.
   if (copy)
     return allocTensorOp.getResult();
   auto copyBufferType = getBufferType(tensor, options, state);
@@ -226,8 +227,14 @@ FailureOr<Value> bufferization::allocateTensorForShapedValue(
   if (!memorySpace)
     memorySpace =
         options.defaultMemorySpaceFn(cast<TensorLikeType>(tensorType));
-  if (memorySpace.has_value())
-    allocTensorOp.setMemorySpaceAttr(memorySpace.value());
+  if (Attribute space = memorySpace.value_or(Attribute())) {
+    if (rankedTensorType)
+      allocTensorOp.setBufferTypeAttr(TypeAttr::get(
+          getMemRefTypeWithStaticIdentityLayout(rankedTensorType, space)));
+    else if (auto memref = dyn_cast<MemRefType>(
+                 options.unknownTypeConverterFn(tensorType, space, options)))
+      allocTensorOp.setBufferType(memref);
+  }
   return allocTensorOp.getResult();
 }
 

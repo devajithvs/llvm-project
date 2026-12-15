@@ -197,14 +197,16 @@ static SmallVector<Value> reifyOrComputeDynamicSizes(OpBuilder &b,
 static Value
 createAllocationForTensor(RewriterBase &rewriter, Location loc, Value value,
                           const linalg::BufferizeToAllocationOptions &options,
-                          Attribute memorySpace = {}) {
+                          Attribute memorySpace, MemRefType memrefType = {}) {
   OpBuilder::InsertionGuard g(rewriter);
-  auto tensorType = cast<RankedTensorType>(value.getType());
-
-  // Create buffer allocation.
-  auto memrefType =
-      cast<MemRefType>(bufferization::getMemRefTypeWithStaticIdentityLayout(
-          tensorType, memorySpace));
+  if (!memrefType) {
+    auto tensorType = cast<RankedTensorType>(value.getType());
+    memrefType =
+        cast<MemRefType>(bufferization::getMemRefTypeWithStaticIdentityLayout(
+            tensorType, memorySpace));
+  } else if (memorySpace) {
+    memrefType = MemRefType::Builder(memrefType).setMemorySpace(memorySpace);
+  }
   SmallVector<Value> dynamicSizes = reifyOrComputeDynamicSizes(rewriter, value);
 
   Value alloc;
@@ -339,11 +341,9 @@ Value linalg::bufferizeToAllocation(
   Location loc = allocTensorOp.getLoc();
   OpBuilder::InsertionGuard g(rewriter);
   rewriter.setInsertionPoint(insertionPoint ? insertionPoint : allocTensorOp);
-  bufferization::BufferizationOptions bufferizationOptions;
-
-  // Create buffer allocation.
   Value alloc = createAllocationForTensor(
-      rewriter, loc, allocTensorOp.getResult(), options, memorySpace);
+      rewriter, loc, allocTensorOp.getResult(), options, memorySpace,
+      allocTensorOp.getBufferType().value_or(MemRefType()));
 
   // Create bufferization.to_tensor with "restrict" and "writable". The returned
   // tensor is a new buffer allocation, so it does not alias with any buffer.

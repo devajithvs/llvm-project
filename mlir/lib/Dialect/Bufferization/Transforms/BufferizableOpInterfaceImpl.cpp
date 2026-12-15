@@ -59,6 +59,9 @@ struct AllocTensorOpInterface
     auto allocTensorOp = cast<AllocTensorOp>(op);
     assert(value == allocTensorOp.getResult() && "invalid value");
 
+    if (auto bufferType = allocTensorOp.getBufferType())
+      return cast<BufferLikeType>(*bufferType);
+
     FailureOr<BufferLikeType> copyBufferType;
     if (allocTensorOp.getCopy()) {
       copyBufferType = bufferization::getBufferType(
@@ -69,9 +72,7 @@ struct AllocTensorOpInterface
 
     // Compute memory space of this allocation.
     Attribute memorySpace;
-    if (allocTensorOp.getMemorySpace().has_value()) {
-      memorySpace = *allocTensorOp.getMemorySpace();
-    } else if (allocTensorOp.getCopy()) {
+    if (allocTensorOp.getCopy()) {
       // A buffer that is not a memref has no memory space to inherit.
       if (auto copyMemRefType = dyn_cast<BaseMemRefType>(*copyBufferType))
         memorySpace = copyMemRefType.getMemorySpace();
